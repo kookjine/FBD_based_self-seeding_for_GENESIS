@@ -1,0 +1,55 @@
+&setup
+rootname               = HH_10keV
+lattice                = HH_10keV.lat
+beamline               = LATTICE
+lambda0                = 1.2398419843320028e-10
+gamma0                 = 17002
+delz                   = 0.026
+seed                   = 1
+npart                  = 8192
+nbins                  = 4
+shotnoise              = true
+beam_global_stat       = true
+field_global_stat      = true
+exclude_current_output = false
+&end
+
+&lattice
+zmatch = 12.084      # length of the FODO lattice 
+&end
+
+&time
+s0     = -4.0e-05
+slen   = 6.0e-05     # length of the time window in meters 
+sample = 40          # sample rate in units of lambda0
+&end
+
+&field
+power      = 0         # prad0 in v1.3
+dgrid      = 120.0e-06 
+waist_pos  = 0         # zwaist in v1.3
+ngrid      = 151       # ncar in v1.3
+waist_size = 30.0e-06   # replacement of zrayl in v1.3. see the latest manual for the detail.
+&end
+
+&importdistribution
+file       = ../ebeam_data_from_ELEGANT.out.h5
+charge     = 191.5e-12
+slicewidth = 0.001
+center     = true
+gamma0     = 17002
+&end
+
+&wake
+radius    = 4.5e-3
+relaxation = 4.5e-6
+conductivity = 3.03e+7
+roundpipe = true
+&end
+
+&write
+&end
+
+&track
+&end
+

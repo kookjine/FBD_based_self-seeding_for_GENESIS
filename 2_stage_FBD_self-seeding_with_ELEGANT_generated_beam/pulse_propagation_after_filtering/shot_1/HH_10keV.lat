@@ -1,0 +1,4 @@
+DR3 : DRIFT  = { l = 2.16 };
+MF  : MARKER = { dumpfield = 1 };
+
+FEL: LINE   = { DR3, MF };

@@ -1,0 +1,45 @@
+---------------------------------------------
+GENESIS - Version 4.6.9 has started...
+Compile info: Compiled by conda at 2025-09-16 20:49:25 [UTC] from Git Commit ID: f237da5ad818b87f010c00e7f12f5389e17cef70
+Starting Time: Sat Jul 25 10:07:43 2026
+
+MPI-Comm Size: 300 nodes
+
+Opened input file built_in_10keV.in
+Parsing lattice file built_in_10keV.lat ...
+Matching for periodic solution between z = 0 and z = 12.084 :
+   betax (m) : 27.8361
+   alphax    : -1.28827
+   phix (deg): 31.9805
+   betay (m) : 16.1713
+   alphay    : 0.759274
+   phiy (deg): 34.1503
+Setting up time window of 29.0123 microns with 11700 sample points...
+Importing radiation field distribution from file: /home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/FBD_filtering/shot_1/genesis_fbd_filtered.fld.h5 ...
+Using attenuation: 1 and offset 0
+Importing particle distribution from file: /home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/1st_UND_section/shot_1/built_in_10keV.1561.par.h5 ...
+Generating wakefield potentials...
+Resistive Wake calculated (s0 = 1.5252e-05)...
+
+Running Core Simulation...
+Time-dependent run with 11700 slices for a time window of 29.0123 microns
+Initial analysis of electron beam and radiation field...
+  Calculation: 0% done
+  Calculation: 10% done
+  Calculation: 20% done
+  Calculation: 30% done
+  Calculation: 40% done
+  Calculation: 50% done
+  Calculation: 60% done
+  Calculation: 70% done
+  Calculation: 80% done
+  Calculation: 90% done
+Writing output file...
+
+Core Simulation done.
+End of Track
+
+Program is terminating...
+Ending Time: Sat Jul 25 10:29:23 2026
+Total Wall Clock Time: 1228.3 seconds
+-------------------------------------

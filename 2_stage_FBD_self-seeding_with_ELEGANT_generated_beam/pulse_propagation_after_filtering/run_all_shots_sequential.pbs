@@ -1,0 +1,114 @@
+#!/bin/bash
+#PBS -N after_fbd_seq30
+#PBS -q workq
+#PBS -r n
+#PBS -j oe
+#PBS -l select=10:ncpus=20:mpiprocs=20
+
+set -euo pipefail
+
+# Sequentially run GENESIS for shot_1 ... shot_N.
+# Submit this file from the pulse_propagation_after_FBD_filtering directory.
+DEFAULT_BASE_DIR="/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_after_filtering"
+if [[ -n "${PBS_O_WORKDIR:-}" && -d "${PBS_O_WORKDIR}/shot_1" ]]; then
+    DEFAULT_BASE_DIR="${PBS_O_WORKDIR}"
+fi
+
+BASE_DIR="${BASE_DIR:-${DEFAULT_BASE_DIR}}"
+NSHOTS="${NSHOTS:-${N_SHOTS:-10}}"
+INPUT_NAME="${INPUT_NAME:-HH_10keV.in}"
+GENESIS_BIN="${GENESIS_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/genesis4}"
+MPIRUN_BIN="${MPIRUN_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/mpirun}"
+
+if [[ ! "${NSHOTS}" =~ ^[0-9]+$ ]] || [[ "${NSHOTS}" -lt 1 ]]; then
+    echo "ERROR: NSHOTS must be a positive integer: ${NSHOTS}" >&2
+    exit 1
+fi
+
+if [[ -z "${PBS_NODEFILE:-}" || ! -f "${PBS_NODEFILE}" ]]; then
+    echo "ERROR: PBS_NODEFILE is not set or does not exist." >&2
+    exit 1
+fi
+
+if [[ ! -d "${BASE_DIR}" ]]; then
+    echo "ERROR: BASE_DIR does not exist: ${BASE_DIR}" >&2
+    exit 1
+fi
+
+if [[ ! -x "${GENESIS_BIN}" ]]; then
+    echo "ERROR: GENESIS executable not found or not executable: ${GENESIS_BIN}" >&2
+    exit 1
+fi
+
+if [[ ! -x "${MPIRUN_BIN}" ]]; then
+    echo "ERROR: mpirun executable not found or not executable: ${MPIRUN_BIN}" >&2
+    exit 1
+fi
+
+NPROC=$(wc -l < "${PBS_NODEFILE}")
+
+cd "${BASE_DIR}"
+
+echo "====================================="
+echo "Sequential GENESIS run after FBD filtering"
+echo "SHOT RANGE = shot_1 ~ shot_${NSHOTS}"
+echo "PBS_JOBID  = ${PBS_JOBID:-unknown}"
+echo "BASE_DIR   = ${BASE_DIR}"
+echo "INPUT_NAME = ${INPUT_NAME}"
+echo "NPROC      = ${NPROC}"
+echo "START TIME = $(date)"
+echo "====================================="
+
+for i in $(seq 1 "${NSHOTS}"); do
+    SHOT_DIR="${BASE_DIR}/shot_${i}"
+    INPUT_FILE="${SHOT_DIR}/${INPUT_NAME}"
+    LOG_FILE="${SHOT_DIR}/genesis.log"
+
+    echo ""
+    echo "-------------------------------------"
+    echo "Starting shot_${i} at $(date)"
+    echo "SHOT_DIR = ${SHOT_DIR}"
+    echo "-------------------------------------"
+
+    if [[ ! -d "${SHOT_DIR}" ]]; then
+        echo "ERROR: directory not found: ${SHOT_DIR}" >&2
+        echo "Run ./make_shots.sh first." >&2
+        exit 1
+    fi
+
+    if [[ ! -f "${INPUT_FILE}" ]]; then
+        echo "ERROR: input file not found: ${INPUT_FILE}" >&2
+        exit 1
+    fi
+
+    ESCAPED_SLASH_PATTERN="$(printf '\134/')"
+    if grep -qF "${ESCAPED_SLASH_PATTERN}" "${INPUT_FILE}"; then
+        echo "ERROR: escaped slash sequence found in ${INPUT_FILE}" >&2
+        grep -nF "${ESCAPED_SLASH_PATTERN}" "${INPUT_FILE}" >&2 || true
+        exit 1
+    fi
+
+    cd "${SHOT_DIR}"
+
+    echo "Input check:"
+    grep -nE "^[[:space:]]*seed[[:space:]]*=" "${INPUT_NAME}" || true
+    grep -nE "^[[:space:]]*lattice[[:space:]]*=" "${INPUT_NAME}" || true
+    grep -nE "^[[:space:]]*file[[:space:]]*=" "${INPUT_NAME}" || true
+
+    if "${MPIRUN_BIN}" -hostfile "${PBS_NODEFILE}" -n "${NPROC}" \
+        "${GENESIS_BIN}" "${INPUT_NAME}" > "${LOG_FILE}" 2>&1; then
+        echo "Finished shot_${i} at $(date)"
+    else
+        status=$?
+        echo "ERROR: shot_${i} failed with exit code ${status} at $(date)" >&2
+        echo "Last 40 lines of ${LOG_FILE}:" >&2
+        tail -n 40 "${LOG_FILE}" >&2 || true
+        exit "${status}"
+    fi
+done
+
+echo ""
+echo "====================================="
+echo "All shots completed successfully."
+echo "END TIME = $(date)"
+echo "====================================="

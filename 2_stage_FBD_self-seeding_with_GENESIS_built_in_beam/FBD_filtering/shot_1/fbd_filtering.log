@@ -1,0 +1,37 @@
+[INFO] ==================================================
+[INFO] Running FBD filtering, FILTER_MODE = 1d
+[INFO] INPUT_H5  = /home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/1st_UND_section/shot_1/built_in_10keV.1561.fld.h5
+[INFO] OUTPUT_H5 = ./genesis_fbd_filtered.fld.h5
+[INFO] crystal   = Diamond (3, 3, -3), thickness = 1.000000e-04 m
+[INFO] N_TIMES   = 8
+[INFO] APPLY_CHICANE_DELAY_SHIFT = False
+[INFO] LUT_FMIN_HZ = -5.000000e+15
+[INFO] LUT_FMAX_HZ = 5.000000e+15
+[INFO] LUT_N_COARSE = 4001
+[INFO] LUT_EXTRAPOLATE_ZERO = False
+[INFO] ==================================================
+[INFO] Loaded input field in 12.45 s
+[INFO] field.shape = (11700, 151, 151)
+[INFO] nslice     = 11700
+[INFO] nx, ny     = 151, 151
+[INFO] tspacing   = 8.271335e-18 s
+[INFO] lambda_fel = 1.239842e-10 m
+[INFO] dx, dy     = 1.600000e-06, 1.600000e-06 m
+[0] before filtering at 2026-07-24 23:54:54, process memory used: 4.152 GB
+[0] Node memory usage: used = 8.70 GB / total = 125.66 GB
+[0] FFT frequency range = -6.044973e+16 ~ 6.044844e+16 Hz
+[0] Internal LUT range   = -5.000000e+15 ~ 5.000000e+15 Hz
+[0] Crystal = Diamond, hkl = (33-3)
+[0] Building internal LUT locally (no MPI broadcast). crystal=Diamond (33-3)
+[0] Internal LUT max |R00| = 9.625139e-01, mean |R00| = 9.603416e-01
+[0] Filtering done at 2026-07-25 00:07:08, process memory used: 35.962 GB
+[0] Node memory usage: used = 40.56 GB / total = 125.66 GB
+[INFO] Filtering finished in 734.89 s (12.25 min)
+[0] after filtering at 2026-07-25 00:07:09, process memory used: 35.962 GB
+[0] Node memory usage: used = 40.56 GB / total = 125.66 GB
+[+] GENESIS compatible field data saved: ./genesis_fbd_filtered.fld.h5
+[INFO] Saved filtered field in 16.15 s
+[SAVE] ./genesis_fbd_filtered.fld.h5
+[TOTAL SCRIPT TIME] 763.69 s (12.73 min)
+[0] total process lifetime at 2026-07-25 00:07:29, peak process memory used: 99.562 GB
+[0] peak process memory source: ru_maxrss/VmHWM high-water mark

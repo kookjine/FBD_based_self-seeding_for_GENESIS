@@ -1,0 +1,47 @@
+---------------------------------------------
+GENESIS - Version 4.6.9 has started...
+Compile info: Compiled by conda at 2025-09-16 20:49:25 [UTC] from Git Commit ID: f237da5ad818b87f010c00e7f12f5389e17cef70
+Starting Time: Fri Jul 24 10:06:58 2026
+
+MPI-Comm Size: 300 nodes
+
+Opened input file built_in_10keV.in
+Parsing lattice file built_in_10keV.lat ...
+Matching for periodic solution between z = 0 and z = 12.084 :
+   betax (m) : 17.355
+   alphax    : -0.811304
+   phix (deg): 31.9805
+   betay (m) : 26.801
+   alphay    : 1.25154
+   phiy (deg): 33.0859
+Setting up time window of 29.0123 microns with 11700 sample points...
+Generating input radiation field for HARM = 1 ...
+Adding profile with label: current
+Adding profile with label: energy
+Generating input particle distribution...
+
+Running Core Simulation...
+Time-dependent run with 11700 slices for a time window of 29.0123 microns
+Initial analysis of electron beam and radiation field...
+  Calculation: 0% done
+  Calculation: 10% done
+  Calculation: 20% done
+  Calculation: 30% done
+  Calculation: 40% done
+  Calculation: 50% done
+  Calculation: 60% done
+  Calculation: 70% done
+  Calculation: 80% done
+  Calculation: 90% done
+  Calculation: 100% done
+Writing field distribution to file: built_in_10keV.1561.fld.h5 ...
+Writing particle distribution to file: built_in_10keV.1561.par.h5 ...
+Writing output file...
+
+Core Simulation done.
+End of Track
+
+Program is terminating...
+Ending Time: Fri Jul 24 10:25:27 2026
+Total Wall Clock Time: 756.53 seconds
+-------------------------------------

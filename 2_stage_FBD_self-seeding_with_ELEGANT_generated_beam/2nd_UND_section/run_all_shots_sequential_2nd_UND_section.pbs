@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+
+#PBS -l select=10:ncpus=20:mpiprocs=20
+#PBS -N 2nd_UND_30shots
+#PBS -q workq
+#PBS -r n
+#PBS -j oe
+
+set -euo pipefail
+
+# ===================== User parameters =====================
+NSHOTS="${NSHOTS:-10}"
+ROOT_DIR="${ROOT_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/2nd_UND_section}"
+INPUT_FILE="${INPUT_FILE:-HH_10keV.in}"
+
+GENESIS_BIN="${GENESIS_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/genesis4}"
+MPIRUN_BIN="${MPIRUN_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/mpirun}"
+
+FIELD_BASE_DIR="${FIELD_BASE_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_after_filtering}"
+FIELD_H5_NAME="${FIELD_H5_NAME:-HH_10keV.1.fld.h5}"
+
+BEAM_BASE_DIR="${BEAM_BASE_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/1st_UND_section}"
+BEAM_H5_NAME="${BEAM_H5_NAME:-HH_10keV.1561.par.h5}"
+# ===========================================================
+
+info() {
+    printf '[INFO] %s\n' "$*"
+}
+
+fail() {
+    printf '[ERROR] %s\n' "$*" >&2
+    exit 1
+}
+
+if ! [[ "$NSHOTS" =~ ^[0-9]+$ ]] || [[ "$NSHOTS" -lt 1 ]]; then
+    fail "NSHOTS must be a positive integer. Current value: $NSHOTS"
+fi
+
+if [[ ! -f "${PBS_NODEFILE:-}" ]]; then
+    fail "PBS_NODEFILE is not available. Submit this script with qsub."
+fi
+
+if [[ -n "${PBS_O_WORKDIR:-}" && -d "${PBS_O_WORKDIR}/shot_1" ]]; then
+    ROOT_DIR="$PBS_O_WORKDIR"
+fi
+
+[[ -d "$ROOT_DIR" ]] || fail "ROOT_DIR does not exist: $ROOT_DIR"
+[[ -x "$GENESIS_BIN" ]] || fail "GENESIS_BIN is not executable: $GENESIS_BIN"
+[[ -x "$MPIRUN_BIN" ]] || fail "MPIRUN_BIN is not executable: $MPIRUN_BIN"
+
+NPROC=$(wc -l < "$PBS_NODEFILE")
+[[ "$NPROC" -gt 0 ]] || fail "NPROC calculated from PBS_NODEFILE is zero."
+
+cd "$ROOT_DIR"
+
+info "ROOT_DIR = $ROOT_DIR"
+info "NSHOTS = $NSHOTS"
+info "NPROC = $NPROC"
+info "GENESIS_BIN = $GENESIS_BIN"
+info "MPIRUN_BIN = $MPIRUN_BIN"
+info "Job started at $(date '+%Y-%m-%d %H:%M:%S')"
+
+for shot_index in $(seq 1 "$NSHOTS"); do
+    shot_dir="shot_${shot_index}"
+    work_dir="$ROOT_DIR/$shot_dir"
+    input_path="$work_dir/$INPUT_FILE"
+    field_path="${FIELD_BASE_DIR}/shot_${shot_index}/${FIELD_H5_NAME}"
+    beam_path="${BEAM_BASE_DIR}/shot_${shot_index}/${BEAM_H5_NAME}"
+
+    [[ -d "$work_dir" ]] || fail "Shot directory is missing: $work_dir"
+    [[ -f "$input_path" ]] || fail "Input file is missing: $input_path"
+
+    if grep -Fq '\/' "$input_path"; then
+        fail "Escaped slash was found in $input_path. Re-run ./make_shots.sh first."
+    fi
+    grep -Fq "seed                   = $shot_index" "$input_path" \
+        || fail "seed is not set to $shot_index in $input_path. Re-run ./make_shots.sh first."
+    grep -Fq "file = $field_path" "$input_path" \
+        || fail "importfield path is not correct in $input_path. Re-run ./make_shots.sh first."
+    grep -Fq "file = $beam_path" "$input_path" \
+        || fail "importbeam path is not correct in $input_path. Re-run ./make_shots.sh first."
+
+    info "=================================================="
+    info "Running $shot_dir at $(date '+%Y-%m-%d %H:%M:%S')"
+    cd "$work_dir"
+
+    "$MPIRUN_BIN" -hostfile "$PBS_NODEFILE" -n "$NPROC" "$GENESIS_BIN" "$INPUT_FILE" > genesis.log 2>&1
+
+    info "Finished $shot_dir at $(date '+%Y-%m-%d %H:%M:%S')"
+    cd "$ROOT_DIR"
+done
+
+info "=================================================="
+info "All ${NSHOTS} shots finished at $(date '+%Y-%m-%d %H:%M:%S')"

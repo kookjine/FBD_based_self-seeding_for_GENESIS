@@ -1,0 +1,28 @@
+DR1 : DRIFT      = { l = 0.43905 };
+DR2 : DRIFT      = { l = 0.48095 };
+QF  : QUADRUPOLE = { l = 0.13000, k1 =  0.7065191096149273 };
+QD  : QUADRUPOLE = { l = 0.13000, k1 = -0.7065191096149273 };
+
+UND9: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32228968, helical = false };
+UND10: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32225640, helical = false };
+UND11: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32215656, helical = false };
+UND12: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32199015, helical = false };
+UND13: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32175717, helical = false };
+UND14: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32145760, helical = false };
+UND15: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32109142, helical = false };
+UND16: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32065862, helical = false };
+UND17: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32015917, helical = false };
+UND18: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.31959304, helical = false };
+UND19: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.31896021, helical = false };
+UND20: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.31826063, helical = false };
+UND21: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.31749427, helical = false };
+
+FODO5: LINE = { UND9, DR1, QD, DR2, UND10, DR1, QF, DR2 };
+FODO6: LINE = { UND11, DR1, QD, DR2, UND12, DR1, QF, DR2 };
+FODO7: LINE = { UND13, DR1, QD, DR2, UND14, DR1, QF, DR2 };
+FODO8: LINE = { UND15, DR1, QD, DR2, UND16, DR1, QF, DR2 };
+FODO9: LINE = { UND17, DR1, QD, DR2, UND18, DR1, QF, DR2 };
+FODO10: LINE = { UND19, DR1, QD, DR2, UND20, DR1, QF, DR2 };
+
+2nd_UND_section: LINE = { DR1, QF, DR2, FODO5, FODO6, FODO7, FODO8, FODO9, FODO10, UND21, DR1, QD, DR2 };
+FEL: LINE = { 2nd_UND_section };

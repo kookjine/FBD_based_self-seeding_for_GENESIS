@@ -1,0 +1,32 @@
+# --- Python ---
+__pycache__/
+*.pyc
+*.pyo
+
+# --- Large simulation result files (GENESIS / ELEGANT / FBD outputs) ---
+*.h5
+*.hdf5
+*.npy
+*.npz
+*.out
+*.dfl
+*.dpa
+*.par
+*.fld
+*.beam
+*.dist
+*.sdds
+*.fft
+
+# GENESIS numeric-suffixed output dumps (e.g. field.35, field.70, ...)
+*.[0-9][0-9]
+*.[0-9][0-9][0-9]
+*.[0-9]
+
+# --- OS / editor cruft ---
+.DS_Store
+*.swp
+
+# --- Job scheduler logs ---
+*.o[0-9]*
+*.e[0-9]*

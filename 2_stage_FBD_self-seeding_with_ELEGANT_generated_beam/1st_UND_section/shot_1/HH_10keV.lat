@@ -1,0 +1,24 @@
+DR1 : DRIFT      = { l = 0.43905 };
+DR2 : DRIFT      = { l = 0.48095 };
+QF  : QUADRUPOLE = { l = 0.13000, k1 =  0.7065191096149273 };
+QD  : QUADRUPOLE = { l = 0.13000, k1 = -0.7065191096149273 };
+C   : CHICANE    = { l = 4.32, lb = 0.4, ld = 1.4, delay = 0.0e-6 };
+MF   : MARKER     = { dumpfield = 1 };
+MB   : MARKER     = { dumpbeam = 1 };
+
+UND1: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 0.00000000, helical = false };
+UND2: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 0.00000000, helical = false };
+UND3: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32228968, helical = false };
+UND4: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32181042, helical = false };
+UND5: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32133111, helical = false };
+UND6: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32085172, helical = false };
+UND7: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.32037228, helical = false };
+UND8: UNDULATOR  = { lambdau = 0.026000, nwig = 192, aw = 1.31989277, helical = false };
+
+FODO1: LINE = { UND1, DR1, QF, DR2, UND2, DR1, QD, DR2 };
+FODO2: LINE = { UND3, DR1, QF, DR2, UND4, DR1, QD, DR2 };
+FODO3: LINE = { UND5, DR1, QF, DR2, UND6, DR1, QD, DR2 };
+FODO4: LINE = { UND7, DR1, QF, DR2, UND8, DR1, QD, DR2 };
+
+FORMER: LINE = { FODO1, FODO2, FODO3, FODO4 };
+LATTICE: LINE = { FORMER, MF, C, MB };

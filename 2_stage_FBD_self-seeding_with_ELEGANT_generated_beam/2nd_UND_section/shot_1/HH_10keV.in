@@ -1,0 +1,47 @@
+&setup
+rootname               = HH_10keV
+lattice                = HH_10keV.lat
+beamline               = FEL
+lambda0                = 1.2398419843320028e-10
+gamma0                 = 17002
+delz                   = 0.026
+seed                   = 1
+npart                  = 8192
+nbins                  = 4
+shotnoise              = 1
+beam_global_stat       = true
+field_global_stat      = true
+exclude_current_output = false
+&end
+
+&lattice
+zmatch = 12.084          # length of the FODO lattice
+&end
+
+&time
+s0     = -4.0e-05
+slen   = 6.0e-05  # length of the time window in meters
+sample = 40            # sample rate in units of lambda0
+&end
+
+&importfield
+file = /home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_after_filtering/shot_1/HH_10keV.1.fld.h5
+&end
+
+&importbeam
+file = /home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/1st_UND_section/shot_1/HH_10keV.1561.par.h5
+&end
+
+&wake
+radius    = 4.5e-3
+relaxation = 4.5e-6
+conductivity = 3.03e+7
+roundpipe = true
+&end
+
+&write
+&end
+
+&track
+&end
+

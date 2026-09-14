@@ -1,0 +1,59 @@
+&setup
+rootname               = built_in_10keV
+lattice                = built_in_10keV.lat
+beamline               = FEL
+lambda0                = 1.2398419843320028e-10
+gamma0                 = 16984
+delz                   = 0.026
+seed                   = 1
+npart                  = 8192
+nbins                  = 4
+shotnoise              = 1
+beam_global_stat       = true
+field_global_stat      = true
+exclude_current_output = false
+&end
+
+&lattice
+zmatch = 12.084          # length of the FODO lattice
+&end
+
+&time
+slen   = 2.880836e-05    # length of the time window in meters
+sample = 20              # sample rate in units of lambda0
+&end
+
+&field
+power      = 0           # prad0 in v1.3
+dgrid      = 120.0e-06
+waist_pos  = 0           # zwaist in v1.3
+ngrid      = 151         # ncar in v1.3
+waist_size = 30.0e-06    # replacement of zrayl in v1.3. see the latest manual for the detail.
+&end
+
+&profile_step
+label   = current
+c0      = 4000
+s_start = 8.535810e-06
+s_end   = 1.920557e-05   # length of the electron bunch in meters for optimum FBD seeding in 3,3,-3 plane
+&end
+
+&profile_polynom
+label = energy
+c0    = 16984
+c1    = 0
+&end
+
+&beam
+current = @current
+gamma   = @energy
+delgam  = 5.0
+ex      = 3.0e-07
+ey      = 3.0e-07
+&end
+
+&write
+&end
+
+&track
+&end

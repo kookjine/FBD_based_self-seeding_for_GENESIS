@@ -1,0 +1,269 @@
+import os
+import glob
+import h5py
+import numpy as np
+import matplotlib.pyplot as plt
+from scipy.interpolate import UnivariateSpline
+
+# ============================================================
+# User settings
+# ============================================================
+base_dir = "/home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/2nd_UND_section_20MeV"
+shots = range(1, 101)
+rootname = "built_in_10keV.out.h5"
+
+# 0: entrance of saved z-grid, -1: exit of saved z-grid
+Nz_index = -1
+
+xlim_keV = (9.985, 10.015)
+ylim = (0, None)
+save_name = "average_spectrum_spline_2nd_UND_exit.png"
+
+# Zero padding makes the plotted FFT energy grid denser.
+USE_ZERO_PADDING = True
+ZERO_PAD_FACTOR = 8
+ZERO_PAD_ENERGY_SIGN = +1  # Change to -1 if the padded spectrum is mirrored.
+
+# Spline fit and bandwidth options
+FIT_USE_XLIM = True
+SPLINE_DENSE_FACTOR = 8
+SPLINE_DEGREE = 3
+SPLINE_SMOOTHING_FACTOR = None  # Use None for automatic smoothing.
+SPLINE_SMOOTHING_SCALE = 20.0   # Increase for a smoother envelope.
+WIDTH_FRACTION = 0.5            # 0.5 gives outer FWHM of the spline curve.
+
+# Plot style
+PLOT_INDIVIDUAL_SHOTS = True
+INDIVIDUAL_SHOT_ALPHA = 0.08
+INDIVIDUAL_SHOT_LW = 0.8
+STD_ALPHA = 0.32
+
+
+def find_shot_file(base, shot, rootname):
+    patterns = [
+        f"{base}/shot_{shot}/latter/outputs/{rootname}",
+        f"{base}/shot_{shot}/latter/{rootname}",
+        f"{base}/shot_{shot}/outputs/{rootname}",
+        f"{base}/shot_{shot}/{rootname}",
+    ]
+    files = []
+    for pattern in patterns:
+        files.extend(glob.glob(pattern, recursive=True))
+    if not files:
+        return None
+    return sorted(files, key=os.path.getmtime, reverse=True)[0]
+
+
+def get_dataset(h5, candidates):
+    for path in candidates:
+        if path in h5:
+            return h5[path][()]
+    raise KeyError(f"Dataset not found. Candidates: {candidates}")
+
+
+def normalize_spectrum(spec_raw, energy_uJ, freq_eV):
+    dE = float(np.mean(np.diff(freq_eV)))
+    if dE <= 0:
+        raise ValueError("Frequency axis must be increasing")
+    area = np.sum(spec_raw) * dE
+    if area <= 0:
+        raise ValueError("Raw spectrum area is non-positive")
+    return spec_raw * (energy_uJ / area)
+
+
+def compute_spectrum_from_file(h5file, nz_index):
+    with h5py.File(h5file, "r") as h5:
+        freq = np.asarray(get_dataset(h5, ["Global/frequency", "/Global/frequency"]), dtype=float).ravel()
+        s_m = np.asarray(get_dataset(h5, ["Global/s", "/Global/s"]), dtype=float).ravel()
+        intensity = np.asarray(get_dataset(h5, ["Field/intensity-farfield", "/Field/intensity-farfield"]), dtype=float)
+        phase = np.asarray(get_dataset(h5, ["Field/phase-farfield", "/Field/phase-farfield"]), dtype=float)
+        energy = np.asarray(get_dataset(h5, ["Field/Global/energy", "/Field/Global/energy"]), dtype=float).ravel()
+
+    if intensity.ndim != 2 or phase.ndim != 2:
+        raise ValueError(f"Unexpected field dimensions: intensity={intensity.shape}, phase={phase.shape}")
+
+    nz = intensity.shape[0]
+    idx = nz_index if nz_index >= 0 else nz + nz_index
+    if idx < 0 or idx >= nz:
+        raise IndexError(f"Nz_index={nz_index} is out of range for nz={nz}")
+
+    sig = intensity[idx, :]
+    phi = phase[idx, :]
+    energy_uJ = energy[idx] * 1.0e6
+    field_t = np.sqrt(np.maximum(sig, 0.0)) * np.exp(1j * phi)
+
+    if USE_ZERO_PADDING:
+        if len(s_m) != len(field_t):
+            raise ValueError(f"Global/s length {len(s_m)} does not match field length {len(field_t)}")
+        c_m_per_s = 299792458.0
+        h_eVs = 4.135667696e-15
+        dt_s = float(np.mean(np.diff(s_m)) / c_m_per_s)
+        nfft = int(max(1, ZERO_PAD_FACTOR) * len(field_t))
+        spec_raw = np.abs(np.fft.fftshift(np.fft.fft(field_t, n=nfft))) ** 2
+        df_Hz = np.fft.fftshift(np.fft.fftfreq(nfft, d=dt_s))
+        E0_eV = float(freq[len(freq) // 2])
+        freq_eV = E0_eV + float(ZERO_PAD_ENERGY_SIGN) * h_eVs * df_Hz
+        order = np.argsort(freq_eV)
+        freq_eV = freq_eV[order]
+        spec_raw = spec_raw[order]
+    else:
+        freq_eV = freq.copy()
+        spec_raw = np.abs(np.fft.fftshift(np.fft.fft(field_t))) ** 2
+
+    return freq_eV, normalize_spectrum(spec_raw, energy_uJ, freq_eV)
+
+
+def estimate_smoothing(y, scale):
+    y = np.asarray(y, dtype=float)
+    if len(y) < 5:
+        return 0.0
+    d2 = np.diff(y, n=2)
+    med = np.nanmedian(d2)
+    mad = np.nanmedian(np.abs(d2 - med))
+    sigma = mad / (0.6745 * np.sqrt(6.0)) if mad > 0 else 0.0
+    if not np.isfinite(sigma) or sigma <= 0:
+        positive = y[np.isfinite(y) & (y > 0)]
+        sigma = 0.02 * np.nanmax(positive) if len(positive) else 0.0
+    return float(scale) * len(y) * sigma ** 2
+
+
+def fit_spline_curve(x, y):
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+    mask = np.isfinite(x) & np.isfinite(y)
+    if FIT_USE_XLIM and xlim_keV is not None:
+        mask &= (x >= xlim_keV[0] * 1.0e3) & (x <= xlim_keV[1] * 1.0e3)
+
+    x_fit = x[mask]
+    y_fit = y[mask]
+    if len(x_fit) < max(5, SPLINE_DEGREE + 2):
+        raise ValueError("Not enough points for spline fitting")
+
+    order = np.argsort(x_fit)
+    x_fit = x_fit[order]
+    y_fit = y_fit[order]
+    x_fit, unique_idx = np.unique(x_fit, return_index=True)
+    y_fit = y_fit[unique_idx]
+
+    xmin, xmax = float(x_fit[0]), float(x_fit[-1])
+    span = max(xmax - xmin, 1.0e-12)
+    xn = (x_fit - xmin) / span
+    s = estimate_smoothing(y_fit, SPLINE_SMOOTHING_SCALE) if SPLINE_SMOOTHING_FACTOR is None else float(SPLINE_SMOOTHING_FACTOR)
+    spline = UnivariateSpline(xn, y_fit, k=int(SPLINE_DEGREE), s=s)
+
+    n_dense = max(len(x_fit) * int(SPLINE_DENSE_FACTOR), 200)
+    x_dense = np.linspace(xmin, xmax, n_dense)
+    y_dense = spline((x_dense - xmin) / span)
+    return x_dense, np.clip(y_dense, 0.0, None), s
+
+
+def width_at_fraction_outer(x, y, fraction):
+    if len(x) < 5 or np.nanmax(y) <= 0:
+        return np.nan, np.nan, np.nan, np.nan
+    level = float(fraction) * float(np.nanmax(y))
+    idx = np.where(y >= level)[0]
+    if len(idx) == 0:
+        return np.nan, np.nan, np.nan, level
+
+    left_i, right_i = int(idx[0]), int(idx[-1])
+    x_left = float(x[left_i])
+    x_right = float(x[right_i])
+
+    if left_i > 0 and y[left_i] != y[left_i - 1]:
+        x1, y1 = x[left_i - 1], y[left_i - 1]
+        x2, y2 = x[left_i], y[left_i]
+        x_left = float(x1 + (level - y1) * (x2 - x1) / (y2 - y1))
+
+    if right_i < len(x) - 1 and y[right_i + 1] != y[right_i]:
+        x1, y1 = x[right_i], y[right_i]
+        x2, y2 = x[right_i + 1], y[right_i + 1]
+        x_right = float(x1 + (level - y1) * (x2 - x1) / (y2 - y1))
+
+    return x_left, x_right, x_right - x_left, level
+
+
+def load_all_spectra():
+    freq_all, spec_all, used_shots = [], [], []
+    for shot in shots:
+        h5file = find_shot_file(base_dir, shot, rootname)
+        if h5file is None:
+            print(f"[WARN] shot_{shot}: file not found")
+            continue
+        try:
+            freq_eV, spec = compute_spectrum_from_file(h5file, Nz_index)
+            freq_all.append(freq_eV)
+            spec_all.append(spec)
+            used_shots.append(shot)
+            print(f"[OK] shot_{shot} loaded: {h5file}")
+        except Exception as exc:
+            print(f"[WARN] shot_{shot}: failed to read spectrum -> {exc}")
+
+    if not spec_all:
+        raise RuntimeError("No valid shots were loaded")
+
+    freq_ref = freq_all[0]
+    for shot, freq_eV in zip(used_shots, freq_all):
+        if len(freq_eV) != len(freq_ref) or not np.allclose(freq_eV, freq_ref):
+            raise ValueError(f"Frequency grid mismatch found at shot_{shot}")
+
+    return freq_ref, np.vstack(spec_all), used_shots
+
+
+def make_plot(freq_ref, spec_stack, used_shots, fit_x, fit_y, width_eV):
+    mean_spec = np.nanmean(spec_stack, axis=0)
+    std_spec = np.nanstd(spec_stack, axis=0)
+    lower = np.maximum(mean_spec - std_spec, 0.0)
+    upper = mean_spec + std_spec
+
+    fig, ax = plt.subplots(figsize=(6.5, 6.0))
+    if PLOT_INDIVIDUAL_SHOTS:
+        for spec in spec_stack:
+            ax.plot(freq_ref * 1e-3, spec, lw=INDIVIDUAL_SHOT_LW, alpha=INDIVIDUAL_SHOT_ALPHA, color="0.35", zorder=1)
+
+    ax.fill_between(freq_ref * 1e-3, lower, upper, facecolor="orange", edgecolor="orange",
+                    linewidth=1.0, alpha=STD_ALPHA, label="Shot-to-shot std", zorder=3)
+    ax.plot(freq_ref * 1e-3, lower, lw=1.0, alpha=0.70, color="tab:orange", zorder=4)
+    ax.plot(freq_ref * 1e-3, upper, lw=1.0, alpha=0.70, color="tab:orange", zorder=4)
+    ax.plot(freq_ref * 1e-3, mean_spec, lw=2.8, color="tab:blue", label="Mean spectrum", zorder=5)
+    ax.plot(fit_x * 1e-3, fit_y, lw=2.0, color="navy", ls="--",
+            label=f"Spline fit (mean) width {width_eV:.4f} eV", zorder=6)
+
+    ax.set_xlabel(r"$E_{ph}$ (keV)")
+    ax.set_ylabel(r"$dW/dE_{ph}$ ($\mu$J/eV)")
+    ax.set_title(f"Average spectrum over {len(used_shots)} GENESIS shots")
+    if xlim_keV is not None:
+        ax.set_xlim(xlim_keV)
+    if ylim is not None:
+        ax.set_ylim(ylim)
+    ax.grid(True, alpha=0.3)
+    ax.legend(loc="upper left", framealpha=0.95)
+    plt.tight_layout()
+
+    outpng = os.path.join(base_dir, save_name)
+    plt.savefig(outpng, dpi=300)
+    plt.close(fig)
+    print(f"Saved figure: {outpng}")
+
+
+def main():
+    freq_ref, spec_stack, used_shots = load_all_spectra()
+    mean_spec = np.nanmean(spec_stack, axis=0)
+    fit_x, fit_y, smoothing = fit_spline_curve(freq_ref, mean_spec)
+    left_eV, right_eV, width_eV, _ = width_at_fraction_outer(fit_x, fit_y, WIDTH_FRACTION)
+
+    print("\n================ RESULT ================")
+    print(f"Used shots              : {used_shots}")
+    print(f"Nz index                : {Nz_index}")
+    print(f"Zero padding            : {USE_ZERO_PADDING}")
+    print(f"Zero pad factor         : {ZERO_PAD_FACTOR if USE_ZERO_PADDING else 1}")
+    print(f"Spline smoothing factor : {smoothing:.6e}")
+    print(f"Width fraction          : {WIDTH_FRACTION:.3f}")
+    print(f"Spline width            : {width_eV:.6f} eV")
+    print(f"Width left / right      : {left_eV:.6f} / {right_eV:.6f} eV")
+    print("========================================\n")
+
+    make_plot(freq_ref, spec_stack, used_shots, fit_x, fit_y, width_eV)
+
+
+if __name__ == "__main__":
+    main()
