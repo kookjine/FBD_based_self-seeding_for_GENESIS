@@ -3,14 +3,15 @@ set -euo pipefail
 
 # ===================== User parameters =====================
 NSHOTS="${NSHOTS:-30}"
-ROOT_DIR="${ROOT_DIR:-/home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/2nd_UND_section_20MeV}"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="${ROOT_DIR:-${SCRIPT_DIR}}"
 TEMPLATE_SHOT="${TEMPLATE_SHOT:-shot_1}"
 INPUT_FILE="${INPUT_FILE:-built_in_10keV.in}"
 
-FIELD_BASE_DIR="${FIELD_BASE_DIR:-/home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/FBD_filtering}"
+FIELD_BASE_DIR="${FIELD_BASE_DIR:-$(cd "${ROOT_DIR}/../FBD_filtering" 2>/dev/null && pwd || echo "${ROOT_DIR}/../FBD_filtering")}"
 FIELD_H5_NAME="${FIELD_H5_NAME:-genesis_fbd_filtered.fld.h5}"
 
-BEAM_BASE_DIR="${BEAM_BASE_DIR:-/home4/pal/kmoon/GENESIS/built_in_tests/SS_10keV_36fs/without_chirp/1st_UND_section}"
+BEAM_BASE_DIR="${BEAM_BASE_DIR:-$(cd "${ROOT_DIR}/../1st_UND_section" 2>/dev/null && pwd || echo "${ROOT_DIR}/../1st_UND_section")}"
 BEAM_H5_NAME="${BEAM_H5_NAME:-built_in_10keV.1561.par.h5}"
 
 # Copy template files into existing shot directories without deleting result files.

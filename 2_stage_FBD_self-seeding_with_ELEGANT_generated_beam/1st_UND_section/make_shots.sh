@@ -1,12 +1,42 @@
 #!/bin/bash
 set -euo pipefail
 
-BASE_DIR="/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/1st_UND_section"
+# ---------------------------------------------------------------------------
+# Clone shot_1 into shot_2 ... shot_$NSHOTS and give each shot its own GENESIS
+# shot-noise seed (seed = shot number).
+#
+# Defaults are derived from this script's own location, so a fresh clone of the
+# repository works without editing anything.  Override with environment
+# variables:
+#
+#   BASE_DIR   : section directory holding shot_1 (default: this script's dir)
+#   NSHOTS     : number of shots to prepare       (default: 10)
+#   INPUT_NAME : GENESIS4 input file name         (default: HH_10keV.in)
+#
+# Example:  NSHOTS=60 ./make_shots.sh
+# ---------------------------------------------------------------------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE_DIR="${BASE_DIR:-${SCRIPT_DIR}}"
+NSHOTS="${NSHOTS:-10}"
+INPUT_NAME="${INPUT_NAME:-HH_10keV.in}"
 TEMPLATE_DIR="${BASE_DIR}/shot_1"
+
+if ! [[ "$NSHOTS" =~ ^[0-9]+$ ]] || [[ "$NSHOTS" -lt 1 ]]; then
+    echo "ERROR: NSHOTS must be a positive integer; got ${NSHOTS}" >&2
+    exit 1
+fi
+
+[[ -d "$BASE_DIR" ]]      || { echo "ERROR: BASE_DIR not found: ${BASE_DIR}" >&2; exit 1; }
+[[ -d "$TEMPLATE_DIR" ]]  || { echo "ERROR: template shot_1 not found: ${TEMPLATE_DIR}" >&2; exit 1; }
+[[ -f "${TEMPLATE_DIR}/${INPUT_NAME}" ]] || { echo "ERROR: input file not found: ${TEMPLATE_DIR}/${INPUT_NAME}" >&2; exit 1; }
 
 cd "$BASE_DIR"
 
-for i in $(seq 2 10); do
+echo "BASE_DIR   = ${BASE_DIR}"
+echo "NSHOTS     = ${NSHOTS}"
+echo "INPUT_NAME = ${INPUT_NAME}"
+
+for i in $(seq 2 "$NSHOTS"); do
     SHOT_DIR="${BASE_DIR}/shot_${i}"
 
     if [[ -d "$SHOT_DIR" ]]; then
@@ -17,7 +47,7 @@ for i in $(seq 2 10); do
     fi
 
     # set the seed number same as the shot number
-    sed -i -E "s/^(seed[[:space:]]*=[[:space:]]*).*/\1${i}/" "${SHOT_DIR}/HH_10keV.in"
+    sed -i -E "s/^(seed[[:space:]]*=[[:space:]]*).*/\1${i}/" "${SHOT_DIR}/${INPUT_NAME}"
 
     # log/output
     rm -f "${SHOT_DIR}/genesis.log"
@@ -33,7 +63,7 @@ for i in $(seq 2 10); do
     fi
 done
 
-# shot_1 seed도 혹시 모르니 다시 고정
-sed -i -E "s/^(seed[[:space:]]*=[[:space:]]*).*/\11/" "${BASE_DIR}/shot_1/HH_10keV.in"
+# pin the shot_1 seed as well
+sed -i -E "s/^(seed[[:space:]]*=[[:space:]]*).*/\11/" "${TEMPLATE_DIR}/${INPUT_NAME}"
 
-echo "Done: shot_1 ~ shot_30 prepared."
+echo "Done: shot_1 ~ shot_${NSHOTS} prepared."

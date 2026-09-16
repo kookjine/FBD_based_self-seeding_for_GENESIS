@@ -9,16 +9,13 @@ set -euo pipefail
 
 # Sequentially run GENESIS for shot_1 ... shot_N.
 # Submit this file from the pulse_propagation_after_FBD_filtering directory.
-DEFAULT_BASE_DIR="/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_after_filtering"
-if [[ -n "${PBS_O_WORKDIR:-}" && -d "${PBS_O_WORKDIR}/shot_1" ]]; then
-    DEFAULT_BASE_DIR="${PBS_O_WORKDIR}"
-fi
+DEFAULT_BASE_DIR="${PBS_O_WORKDIR:-$(pwd)}"
 
 BASE_DIR="${BASE_DIR:-${DEFAULT_BASE_DIR}}"
 NSHOTS="${NSHOTS:-${N_SHOTS:-10}}"
 INPUT_NAME="${INPUT_NAME:-HH_10keV.in}"
-GENESIS_BIN="${GENESIS_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/genesis4}"
-MPIRUN_BIN="${MPIRUN_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/mpirun}"
+GENESIS_BIN="${GENESIS_BIN:-genesis4}"
+MPIRUN_BIN="${MPIRUN_BIN:-mpirun}"
 
 if [[ ! "${NSHOTS}" =~ ^[0-9]+$ ]] || [[ "${NSHOTS}" -lt 1 ]]; then
     echo "ERROR: NSHOTS must be a positive integer: ${NSHOTS}" >&2
@@ -35,13 +32,13 @@ if [[ ! -d "${BASE_DIR}" ]]; then
     exit 1
 fi
 
-if [[ ! -x "${GENESIS_BIN}" ]]; then
-    echo "ERROR: GENESIS executable not found or not executable: ${GENESIS_BIN}" >&2
+if ! command -v "${GENESIS_BIN}" >/dev/null 2>&1; then
+    echo "ERROR: genesis4 not found: ${GENESIS_BIN} (set GENESIS_BIN)" >&2
     exit 1
 fi
 
-if [[ ! -x "${MPIRUN_BIN}" ]]; then
-    echo "ERROR: mpirun executable not found or not executable: ${MPIRUN_BIN}" >&2
+if ! command -v "${MPIRUN_BIN}" >/dev/null 2>&1; then
+    echo "ERROR: mpirun not found: ${MPIRUN_BIN} (set MPIRUN_BIN)" >&2
     exit 1
 fi
 

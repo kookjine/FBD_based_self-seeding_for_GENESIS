@@ -1,8 +1,11 @@
 #!/bin/bash
 set -euo pipefail
 
-BASE_DIR="${BASE_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_before_filtering}"
-SOURCE_FIELD_BASE="${SOURCE_FIELD_BASE:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/1st_UND_section}"
+# Defaults are derived from this script's location; override with env vars.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE_DIR="${BASE_DIR:-${SCRIPT_DIR}}"
+# Where the unfiltered 1st-section field dumps live (one shot_i per shot).
+SOURCE_FIELD_BASE="${SOURCE_FIELD_BASE:-$(cd "${BASE_DIR}/../1st_UND_section" 2>/dev/null && pwd || echo "${BASE_DIR}/../1st_UND_section")}"
 NSHOTS="${NSHOTS:-10}"
 INPUT_NAME="${INPUT_NAME:-HH_10keV.in}"
 LATTICE_NAME="${LATTICE_NAME:-HH_10keV.lat}"
@@ -57,7 +60,7 @@ update_genesis_wrapper() {
     local wrapper="${shot_dir}/genesis.sh"
 
     if [[ -f "${wrapper}" ]]; then
-        sed -i -E "s|(genesis4[[:space:]]+)[^[:space:]]+|\1${INPUT_NAME}|" "${wrapper}"
+        sed -i -E "s|^INPUT_FILE=.*|INPUT_FILE=\"\\${INPUT_FILE:-${INPUT_NAME}}\"|" "${wrapper}"
         chmod +x "${wrapper}" || true
     fi
 }

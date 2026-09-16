@@ -7,11 +7,12 @@
 
 set -euo pipefail
 
-BASE_DIR="${BASE_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_before_filtering}"
+# Submit from this stage directory; BASE_DIR then needs no editing.
+BASE_DIR="${BASE_DIR:-${PBS_O_WORKDIR:-$(pwd)}}"
 NSHOTS="${NSHOTS:-10}"
 INPUT_NAME="${INPUT_NAME:-HH_10keV.in}"
-GENESIS_BIN="${GENESIS_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/genesis4}"
-MPIRUN_BIN="${MPIRUN_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/mpirun}"
+GENESIS_BIN="${GENESIS_BIN:-genesis4}"
+MPIRUN_BIN="${MPIRUN_BIN:-mpirun}"
 
 if [[ -z "${PBS_NODEFILE:-}" || ! -f "${PBS_NODEFILE}" ]]; then
     echo "ERROR: PBS_NODEFILE is not set or does not exist." >&2
@@ -23,13 +24,13 @@ if [[ ! -d "${BASE_DIR}" ]]; then
     exit 1
 fi
 
-if [[ ! -x "${GENESIS_BIN}" ]]; then
-    echo "ERROR: GENESIS executable not found or not executable: ${GENESIS_BIN}" >&2
+if ! command -v "${GENESIS_BIN}" >/dev/null 2>&1; then
+    echo "ERROR: genesis4 not found: ${GENESIS_BIN} (set GENESIS_BIN)" >&2
     exit 1
 fi
 
-if [[ ! -x "${MPIRUN_BIN}" ]]; then
-    echo "ERROR: mpirun executable not found or not executable: ${MPIRUN_BIN}" >&2
+if ! command -v "${MPIRUN_BIN}" >/dev/null 2>&1; then
+    echo "ERROR: mpirun not found: ${MPIRUN_BIN} (set MPIRUN_BIN)" >&2
     exit 1
 fi
 

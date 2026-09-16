@@ -17,6 +17,9 @@ from fbd_modular.padding import validate_time_padding_factor
 from fbd_modular.chicane_delay import read_chicane_delay_from_lattice
 
 # user settings
+# Every setting below is a plain literal so that the per-shot helper scripts
+# can patch it with sed.  Any of them can also be overridden at run time by
+# exporting FBD_<NAME>, for example FBD_INPUT_H5 or FBD_N_TIMES (see setting()).
 INPUT_H5 = "/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_before_filtering/shot_1/HH_10keV.1.fld.h5"
 OUTPUT_H5 = "./genesis_fbd_filtered.fld.h5"
 FILTER_MODE = "1d"   # "1d" or "kspace"
@@ -68,6 +71,34 @@ def normalize_filter_mode(mode: str) -> str:
     return value
 
 
+
+def setting(name: str):
+    """Return a user setting from the block above, with an optional env override.
+
+    Every setting can be overridden without editing this file by exporting
+    ``FBD_<NAME>``, e.g. ``FBD_INPUT_H5``, ``FBD_OUTPUT_H5``, ``FBD_N_TIMES``,
+    ``FBD_FILTER_MODE``, ``FBD_APPLY_CHICANE_DELAY_SHIFT`` or
+    ``FBD_CHICANE_LATTICE_PATH``.  The literal assignments above stay the
+    defaults, so the per-shot scripts can keep patching them with sed.
+    """
+    default = globals()[name]
+    raw = os.environ.get(f"FBD_{name}")
+    if raw is None:
+        return default
+    raw = raw.strip()
+    if isinstance(default, bool):
+        if raw.lower() in {"1", "true", "yes", "on"}:
+            return True
+        if raw.lower() in {"0", "false", "no", "off"}:
+            return False
+        raise ValueError(f"FBD_{name} must be a boolean, got {raw!r}")
+    if isinstance(default, int):
+        return int(raw)
+    if isinstance(default, float):
+        return float(raw)
+    return raw
+
+
 def ensure_parent_dir(filepath: str):
     parent = os.path.dirname(os.path.abspath(filepath))
     if parent and not os.path.exists(parent):
@@ -106,10 +137,15 @@ def ensure_single_process_execution() -> None:
 
 def run_pipeline(t0_script: float) -> None:
     ensure_single_process_execution()
-    validate_time_padding_factor(N_TIMES)
+
+    # User settings, after applying any FBD_* environment overrides.
+    input_h5 = setting("INPUT_H5")
+    output_h5 = setting("OUTPUT_H5")
+    n_times = setting("N_TIMES")
+    validate_time_padding_factor(n_times)
 
     runtime = RuntimeConfig(rank=0, comm=None)
-    filter_mode = normalize_filter_mode(FILTER_MODE)
+    filter_mode = normalize_filter_mode(setting("FILTER_MODE"))
 
     crystal = CrystalConfig(
         crystal_name=CRYSTAL_NAME,
@@ -123,7 +159,7 @@ def run_pipeline(t0_script: float) -> None:
         extrapolate_zero=LUT_EXTRAPOLATE_ZERO,
     )
     kcfg = KSpaceFilterConfig(
-        n_times=N_TIMES,
+        n_times=n_times,
         lut2d_npz_path=resolve_project_path(LUT2D_NPZ_PATH),
         lut2d_extrapolate_zero=LUT2D_EXTRAPOLATE_ZERO,
         lut2d_strict_metadata=LUT2D_STRICT_METADATA,
@@ -134,18 +170,18 @@ def run_pipeline(t0_script: float) -> None:
         print_freq_range=True,
     )
     chicane_shift = ChicaneShiftConfig(
-        enabled=APPLY_CHICANE_DELAY_SHIFT,
-        lattice_path=resolve_project_path(CHICANE_LATTICE_PATH),
+        enabled=setting("APPLY_CHICANE_DELAY_SHIFT"),
+        lattice_path=resolve_project_path(setting("CHICANE_LATTICE_PATH")),
         element_name=CHICANE_ELEMENT_NAME,
         field_direction=CHICANE_SHIFT_DIRECTION,
     )
 
     print("[INFO] ==================================================", flush=True)
     print(f"[INFO] Running FBD filtering, FILTER_MODE = {filter_mode}")
-    print(f"[INFO] INPUT_H5  = {INPUT_H5}")
-    print(f"[INFO] OUTPUT_H5 = {OUTPUT_H5}")
+    print(f"[INFO] INPUT_H5  = {input_h5}")
+    print(f"[INFO] OUTPUT_H5 = {output_h5}")
     print(f"[INFO] crystal   = {CRYSTAL_NAME} {HKL}, thickness = {CRYSTAL_THICKNESS_M:.6e} m")
-    print(f"[INFO] N_TIMES   = {N_TIMES}", flush=True)
+    print(f"[INFO] N_TIMES   = {n_times}", flush=True)
     print(f"[INFO] APPLY_CHICANE_DELAY_SHIFT = {chicane_shift.enabled}", flush=True)
     if chicane_shift.enabled:
         print(f"[INFO] CHICANE_LATTICE_PATH = {chicane_shift.lattice_path}", flush=True)
@@ -181,7 +217,7 @@ def run_pipeline(t0_script: float) -> None:
         print(f"[INFO] chicane delay time   = {chicane_delay_info.delay_s:.12e} s", flush=True)
 
     t0_load = time.time()
-    field, meta = load_genesis4_field(INPUT_H5)
+    field, meta = load_genesis4_field(input_h5)
     print(f"[INFO] Loaded input field in {time.time() - t0_load:.2f} s")
     print(f"[INFO] field.shape = {field.shape}")
 
@@ -206,8 +242,8 @@ def run_pipeline(t0_script: float) -> None:
         if chicane_delay_info is None:
             raise RuntimeError("Internal error: chicane_delay_info was not initialized")
         padded_shift_slices = float(chicane_delay_info.delay_s) / tspacing
-        n_pad_before_preview = (N_TIMES // 2) * nslice
-        n_pad_after_preview = (N_TIMES // 2 - 1) * nslice
+        n_pad_before_preview = (n_times // 2) * nslice
+        n_pad_after_preview = (n_times // 2 - 1) * nslice
         print("[INFO] Chicane-delay shift will be applied inside the padded FBD window", flush=True)
         print("[INFO] shift timing = after FBD inverse FFT, before zero-padding crop", flush=True)
         print(f"[INFO] field time spacing   = {tspacing:.12e} s", flush=True)
@@ -252,7 +288,7 @@ def run_pipeline(t0_script: float) -> None:
             data_chunk=data_chunk,
             tspacing=tspacing,
             lambda_fel=lambda_fel,
-            n_times=N_TIMES,
+            n_times=n_times,
             crystal=crystal,
             runtime=runtime,
             print_freq_range=True,
@@ -292,15 +328,15 @@ def run_pipeline(t0_script: float) -> None:
     print_memory_report(runtime.rank, prefix="after filtering")
 
     t0_save = time.time()
-    ensure_parent_dir(OUTPUT_H5)
+    ensure_parent_dir(output_h5)
     save_filtered_field_h5(
-        output_path=OUTPUT_H5,
+        output_path=output_h5,
         filtered_field=field_out,
         input_meta=meta,
     )
     dt_save = time.time() - t0_save
     print(f"[INFO] Saved filtered field in {dt_save:.2f} s")
-    print(f"[SAVE] {OUTPUT_H5}")
+    print(f"[SAVE] {output_h5}")
 
     dt_total = time.time() - t0_script
     print(f"[TOTAL SCRIPT TIME] {dt_total:.2f} s ({dt_total / 60:.2f} min)")

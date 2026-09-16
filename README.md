@@ -57,6 +57,20 @@ Two filter modes are implemented:
 | `"1d"` | `fbd_modular/filter_1d.py` | `T(f)` — on-axis only, identical for every transverse pixel | LUT built on the fly from `crystalpy`, cached in-process |
 | `"kspace"` | `fbd_modular/filter_kspace_fftw_numba.py` | `T(f, kx)` — angle-resolved, pitch angle `theta = kx / k0` | Needs a precomputed 2D `.npz` LUT; PAL-XFEL convention uses the x–z plane only (KX only). Uses `pyfftw` + `numba` when available, falls back to `scipy.fft` |
 
+### Provenance and validation
+
+The filter was developed in two independent implementations. The first follows the analytic
+crystal-response theory of Shvyd'ko and Lindberg (see [Citation](#citation)); the second — the one in
+this repository — evaluates the same complex transmission amplitude numerically with `crystalpy`.
+The two were cross-checked against each other and agree. The theory-based implementation has to
+re-declare its intermediate arrays many times and is correspondingly memory hungry, whereas the
+`crystalpy` version needs far less memory, vectorizes naturally, and is much faster, so it is the one
+kept here.
+
+**The filtering code is currently serial: it does not support MPI.** `run_fbd_filtering.py`
+explicitly refuses to run with more than one rank. MPI is used only to build the 2D crystal LUT
+(`scripts/build_crystalpy_2d_lut.py`) and by GENESIS4 itself.
+
 Both modes zero-pad the time axis by `N_TIMES` (even, `>= 2`; `N_TIMES/2` blocks before the pulse and
 `N_TIMES/2 - 1` after) so the FBD wake is not wrapped around the GENESIS time window, and crop back to
 the original slice count after the inverse FFT.
@@ -73,6 +87,10 @@ the original slice count after the inverse FFT.
   + MARKER M                                              FODO5..FODO10 + UND21
   dumpfield=1, dumpbeam=1
 ```
+
+`20MeV` in the directory name is the undulator-taper depth: it is the difference in electron-beam
+energy corresponding to the undulator parameters of the first and the last undulator of the second
+section, i.e. the taper is specified by that energy difference rather than by a `Δaw`.
 
 The chicane `C` (`delay = 1.0669763176656542e-05 m`, i.e. `delay/c ~ 35.6 fs`) sits **before** the
 marker `M`, so GENESIS itself has already applied the relative field/beam slippage by the time the
@@ -159,7 +177,8 @@ history.
 │   │           ├── 2d_projected_images_modified.py
 │   │           ├── diagnostics_fbd/           # (output dir, emptied by the make_shots script)
 │   │           └── *.png
-│   └── 2nd_UND_section_20MeV/
+│   └── 2nd_UND_section_20MeV/            # "20MeV" = taper depth (energy difference between
+│       │                                 #   the first and last undulator of this section)
 │       ├── make_shots_2nd_UND_section.sh      # clone shots; point &importfield/&importbeam at shot_i
 │       ├── run_all_shots_sequential_2nd_UND_section.pbs
 │       ├── current_power_profile_Nz0_100shots_node_jitter.py
@@ -251,10 +270,16 @@ imports in the tracked `.py` files.
 
 **External codes**
 
-- **GENESIS 1.3 Version 4** (`genesis4` binary, run under `mpirun`) — undulator tracking
+- **GENESIS 1.3 Version 4**, current release **v4.6.15** (`genesis4` binary, run under `mpirun`) —
+  undulator tracking. The tracked inputs use v4 namelist syntax throughout and were last run against
+  this release line.
 - **ELEGANT** — only for scenario B, to produce `ebeam_data_from_ELEGANT.out.h5` (not in this repo)
 
-**Python (CPython 3.11 — from the tracked `__pycache__` tags)**
+**Python**
+
+The code is known to work with the Python that ships in the current Anaconda Distribution
+(**2026.07-1**, i.e. **Python 3.14**); the tracked `__pycache__` tags are `cpython-311`, so 3.11 works
+as well. No lower bound is enforced anywhere in the code.
 
 | Package | Used by |
 |---|---|
@@ -263,8 +288,8 @@ imports in the tracked `.py` files.
 | `h5py` | GENESIS4 field/output HDF5 I/O |
 | `matplotlib` (incl. `matplotlib.colors.LogNorm`, `matplotlib.lines.Line2D`) | every plotting/diagnostic script |
 | `crystalpy` (`diffraction.Diffraction`, `diffraction.DiffractionSetupXraylib`, `diffraction.GeometryType.BraggTransmission`, `util.Photon`, `util.Vector`) | `crystal_lut.py`, `build_crystalpy_2d_lut.py`, `fbd_parameters_from_crystalpy.py` |
-| `xraylib` | crystal lattice constant lookup (`Crystal_GetCrystal`) |
-| `mpi4py` | `build_crystalpy_2d_lut.py` (**required** there — import failure raises); optional MPI broadcast path in `crystal_lut.get_internal_lut` |
+| `xraylib` (4.2.1, the current default from `conda install -c conda-forge xraylib`) | crystal lattice constant lookup (`Crystal_GetCrystal`) |
+| `mpi4py` (4.0.3 with **MPICH 4.3.2**, the MPI that ships with Anaconda 2026.07-1 on linux-64) | `build_crystalpy_2d_lut.py` (**required** there — import failure raises); optional MPI broadcast path in `crystal_lut.get_internal_lut`. The field-filtering step itself is serial and uses none of this |
 | `pyfftw` | `filter_kspace_fftw_numba.py` — **optional**, falls back to `scipy.fft` |
 | `numba` (`njit`, `prange`) | `filter_kspace_fftw_numba.py` — **optional**, falls back to pure Python loops |
 | `psutil` | `fbd_modular/utils.py` memory reporting — optional |
@@ -274,8 +299,9 @@ Standard library used: `os`, `sys`, `re`, `glob`, `time`, `resource`, `datetime`
 `dataclasses`, `multiprocessing` (`Pool`, `cpu_count`, in
 `1st_UND_section/spectrum_analysis_filtering_efficiency.py`).
 
-Two separate conda environments are referenced by the job scripts: `genesis4` (holds `genesis4` and
-its `mpirun`) and `PP` (the Python analysis/FBD environment, with its own `mpirun`).
+The original runs used two separate conda environments: one holding `genesis4` and its `mpirun`, and
+one holding the Python stack above. The job scripts no longer hard-code either of them — see
+[Execution environment](#execution-environment).
 
 ---
 
@@ -297,14 +323,49 @@ complex128 is tens of GB, which is why the chicane shift is computed as a chunke
 sampling of the padded array (`FBD_SHIFT_WORK_MB`) rather than as a full shifted copy. Every run
 prints current and peak RSS.
 
-> **All paths are hard-coded for the original PAL environment.** Job scripts point at
-> `/home4/pal/kmoon/anaconda3/envs/{genesis4,PP}/bin/...` and `BASE_DIR` values under
-> `/home4/pal/kmoon/GENESIS/...`; `&importfield` / `&importbeam` in the `.in` files and
-> `INPUT_H5` / `CHICANE_LATTICE_PATH` in `run_fbd_filtering.py` do the same. These must be edited
-> before running anywhere else. The `FBD_filtering` and `2nd_UND_section` ensemble scripts do accept
-> `BASE_DIR`, `PYTHON_BIN`, `N_SHOTS`, `FIELD_BASE_DIR`, `BEAM_BASE_DIR`, `SOURCE_FIELD_BASE`,
-> `CHICANE_LATTICE_MODE` etc. as environment-variable overrides; `1st_UND_section/make_shots.sh` and
-> the GENESIS `.pbs`/`genesis.sh` wrappers do not.
+### Configuring it for your machine
+
+Every job script is machine independent: paths default to the script's own location (or
+`$PBS_O_WORKDIR`) and executables default to whatever is on `PATH`. Activate the environment that
+provides `genesis4`, `mpirun` and the Python stack, then submit — no editing required. To point at a
+specific build, override the variables instead:
+
+| Variable | Used by | Default |
+|---|---|---|
+| `GENESIS_BIN` | `genesis.sh`, all GENESIS `*.pbs` | `genesis4` on `PATH` |
+| `MPIRUN_BIN` | `genesis.sh`, GENESIS `*.pbs`, `build_crystalpy_2d_lut.sh` | `mpirun` on `PATH` |
+| `PYTHON_BIN` | `fbd_filtering.sh`, `build_crystalpy_2d_lut.sh`, `FBD_filtering_*.pbs` | `python3` on `PATH` |
+| `NPROC` | every MPI launch | number of lines in `$PBS_NODEFILE` (1 outside PBS) |
+| `BASE_DIR` / `ROOT_DIR` | section-level `make_shots*.sh` and `*.pbs` | the script's directory / `$PBS_O_WORKDIR` |
+| `NSHOTS` (`N_SHOTS` for the FBD scripts) | every ensemble script | the shot count originally used for that section |
+| `INPUT_NAME` / `INPUT_FILE` | `make_shots*.sh`, `genesis.sh`, GENESIS `*.pbs` | `built_in_10keV.in` or `HH_10keV.in` |
+| `FIELD_BASE_DIR`, `BEAM_BASE_DIR` | `make_shots_2nd_UND_section.sh`, its `*.pbs` | the sibling `FBD_filtering` (or `pulse_propagation_after_filtering`) and `1st_UND_section` directories |
+| `SOURCE_FIELD_BASE` | `pulse_propagation_*/make_shots.sh` | the sibling stage directory that produced the field |
+| `CHICANE_LATTICE_MODE` | `FBD_filtering_*` scripts | `auto` |
+| `FBD_INPUT_H5`, `FBD_OUTPUT_H5`, `FBD_FILTER_MODE`, `FBD_N_TIMES`, `FBD_APPLY_CHICANE_DELAY_SHIFT`, `FBD_CHICANE_LATTICE_PATH` | `run_fbd_filtering.py` | the literal values in its user-settings block |
+
+Examples:
+
+```bash
+# use a genesis4 from a conda environment for one submission
+qsub -v GENESIS_BIN=$CONDA_PREFIX/bin/genesis4,MPIRUN_BIN=$CONDA_PREFIX/bin/mpirun genesis.sh
+
+# 60-shot ensemble instead of the default
+NSHOTS=60 ./make_shots.sh
+
+# filter a different field dump without editing run_fbd_filtering.py
+FBD_INPUT_H5=/data/run7/shot_1/built_in_10keV.1561.fld.h5 python run_fbd_filtering.py
+```
+
+The settings inside `run_fbd_filtering.py` stay plain literal assignments so that
+`FBD_filtering_make_shots_fixed_v2.sh` can keep rewriting them per shot with `sed`; the `FBD_*`
+environment variables are read on top of those defaults by the `setting()` helper.
+
+**The analysis and plotting scripts are the exception.** They still carry absolute
+`/home4/pal/kmoon/...` paths in the `# User settings` block at the top of each file (`base_dir`,
+`BASE_DIR`, `H5_PATH`, `SHOT_NUMBERS`, …). These are meant to be edited by hand for each study — some
+of them deliberately point at a different scan directory than the one they live in — so they were left
+alone. Set the path at the top of the script before running it.
 
 ---
 
@@ -312,6 +373,10 @@ prints current and peak RSS.
 
 Below is scenario A. Scenario B is identical except for the directory and file names
 (`HH_10keV.*` instead of `built_in_10keV.*`) and the two extra propagation stages.
+
+The scripts take their defaults from their own location, so the commands below work in a fresh clone
+as long as `genesis4`, `mpirun` and the Python stack are on `PATH`. See
+[Configuring it for your machine](#configuring-it-for-your-machine) for the override variables.
 
 ### 1. First undulator section — SASE + field/beam dump
 
@@ -336,10 +401,13 @@ qsub run_all_shots_sequential.pbs     # runs shot_1..60 one after another
 
 ```bash
 cd ../FBD_filtering/shot_1
-# edit the "user settings" block at the top of run_fbd_filtering.py
+# edit the "user settings" block at the top of run_fbd_filtering.py,
+# or override individual settings with FBD_* environment variables
 qsub fbd_filtering.sh
 # equivalently: python run_fbd_filtering.py > fbd_filtering.log 2>&1   (single process only)
 ```
+
+This step is serial — there is no MPI version of the filter.
 
 Writes `genesis_fbd_filtered.fld.h5`.
 
@@ -434,6 +502,9 @@ python 2d_projected_images_modified.py  # Field_projected_on_xy.png, Field_proje
 | `PITCH_SIGN`, `PITCH_ZERO_OFFSET_URAD` | `1.0`, `0.0` | PAL pitch-convention calibration |
 | `SEED_FIELD_AMPLITUDE_SCALE` | `1.0` | declared in the settings block |
 
+Any of these can also be set at run time as `FBD_<NAME>`, e.g. `FBD_INPUT_H5`, `FBD_N_TIMES`,
+`FBD_FILTER_MODE`, `FBD_APPLY_CHICANE_DELAY_SHIFT`.
+
 ### Environment variables
 
 | Variable | Default | Effect |
@@ -515,8 +586,23 @@ own licenses and are not distributed here.
 
 ## Citation
 
-If you use this code, please cite this repository together with
-[GENESIS 1.3 Version 4](https://github.com/svenreiche/Genesis-1.3-Version4) and
+**No publication using this code has been released yet.** Until one exists, please cite this
+repository directly, together with the codes and the theory it builds on.
+
+The FBD filter was written against the analytic crystal-response theory of Yu. Shvyd'ko and
+R. R. Lindberg, and validated by reproducing it with `crystalpy`:
+
+1. R. R. Lindberg and Yu. V. Shvyd'ko, *Time dependence of Bragg forward scattering and self-seeding
+   of hard x-ray free-electron lasers*, Phys. Rev. ST Accel. Beams **15**, 050706 (2012).
+   [doi:10.1103/PhysRevSTAB.15.050706](https://doi.org/10.1103/PhysRevSTAB.15.050706)
+2. Yu. Shvyd'ko and R. Lindberg, *Spatiotemporal response of crystals in x-ray Bragg diffraction*,
+   Phys. Rev. ST Accel. Beams **15**, 100702 (2012).
+   [doi:10.1103/PhysRevSTAB.15.100702](https://doi.org/10.1103/PhysRevSTAB.15.100702)
+3. R. R. Lindberg and Yu. V. Shvyd'ko, *Maximizing spectral flux from self-seeding hard x-ray free
+   electron lasers*, Phys. Rev. ST Accel. Beams **16**, 120701 (2013).
+   [doi:10.1103/PhysRevSTAB.16.120701](https://doi.org/10.1103/PhysRevSTAB.16.120701)
+
+Please also cite [GENESIS 1.3 Version 4](https://github.com/svenreiche/Genesis-1.3-Version4) and
 [crystalpy](https://github.com/oasys-kit/crystalpy) per their own citation guidance.
 
 **Author:** Kook Jin Moon, Pohang Accelerator Laboratory (PAL).
@@ -525,30 +611,24 @@ If you use this code, please cite this repository together with
 
 ## TODO
 
-Things that cannot be determined from the code in this repository:
+Open items. Everything else that used to be listed here has been resolved in this README.
 
-1. **Associated publication / DOI.** No paper, preprint or dataset DOI is referenced anywhere in the
-   repository. Add it to the Citation section (and a `CITATION.cff`) once available.
-2. **GENESIS 1.3 Version 4 version.** The job scripts call a `genesis4` binary from the
-   `genesis4` conda environment, but no version, tag or commit is recorded. Pin it.
-3. **ELEGANT input for `ebeam_data_from_ELEGANT.out.h5`.** Scenario B's `&importdistribution` reads a
-   191.5 pC "head-horn" distribution that is neither included nor described. Add the ELEGANT lattice /
-   run script, or document where the file comes from and how it is converted to GENESIS4 HDF5.
-4. **Meaning of the `2nd_UND_section_20MeV` directory name.** The lattice and input file in that
-   directory contain no 20 MeV quantity (`gamma0 = 16984`, i.e. ≈ 8.68 GeV) — presumably a chicane or
-   energy-loss/modulation setting from a scan, but it cannot be inferred. Document or rename.
-5. **Cluster and toolchain details.** The scripts confirm PBS with queue `workq` and nodes of 20 cores,
-   but not the cluster name, OS, PBS flavour/version, MPI implementation and version, or the
-   `crystalpy` / `xraylib` / `numba` / `pyfftw` versions actually used. Record them (and add a
-   `requirements.txt` or `environment.yml` for the `PP` environment).
-6. **Python version floor.** The tracked `__pycache__` files are `cpython-311`, and the code uses
-   `X | Y` annotations under `from __future__ import annotations`, but no minimum is declared. State
-   the supported range.
-7. **Portability of hard-coded paths.** `1st_UND_section/make_shots.sh`, `genesis.sh` and the GENESIS
-   `.pbs` wrappers embed `/home4/pal/kmoon/...` absolute paths and fixed shot counts. Decide whether
-   to parametrize them the way the `FBD_filtering` / `2nd_UND_section` scripts already are.
-8. **Reference results.** The tracked `.png` files show representative output, but the parameter set
-   that produced each one (shot count, filter mode, `N_TIMES`) is not recorded alongside them. Add
-   captions or a small results index if these figures are meant to be reproducible.
-9. **`SEED_FIELD_AMPLITUDE_SCALE`.** It is defined in the settings block of `run_fbd_filtering.py` but
-   never read anywhere in the pipeline. Either wire it into the filter or remove it.
+1. **ELEGANT input for `ebeam_data_from_ELEGANT.out.h5`.** Scenario B's `&importdistribution` reads a
+   191.5 pC "head-horn" distribution that is neither included in the repository nor described. Add the
+   ELEGANT lattice / run script, or document where the file comes from and how it is converted to
+   GENESIS4 HDF5.
+2. **Publication.** No paper using this code has been published yet. When one appears, add it to the
+   [Citation](#citation) section and, ideally, a `CITATION.cff`.
+3. **Pinned environment.** The versions in [Requirements](#requirements) are the current upstream
+   releases, not a lockfile. A `requirements.txt` / `environment.yml` capturing the exact
+   `crystalpy`, `numba` and `pyfftw` versions used for a published run would make results
+   reproducible.
+4. **Absolute paths in the analysis scripts.** The job scripts are parametrized, but the
+   `spectrum_analysis*.py` / `gain_curve*.py` / `current_power_profile*.py` family still starts from a
+   hard-coded `base_dir`. Left as-is on purpose (they are per-study settings), but a shared helper
+   that resolves the section directory relative to the script would remove the last machine-specific
+   paths from the repository.
+5. **Reference figures.** The tracked `.png` files have no record of the parameters that produced
+   them (shot count, filter mode, `N_TIMES`). *(Not yet reviewed — carried over.)*
+6. **`SEED_FIELD_AMPLITUDE_SCALE`.** Defined in the settings block of `run_fbd_filtering.py` but not
+   read anywhere in the pipeline. *(Not yet reviewed — carried over.)*

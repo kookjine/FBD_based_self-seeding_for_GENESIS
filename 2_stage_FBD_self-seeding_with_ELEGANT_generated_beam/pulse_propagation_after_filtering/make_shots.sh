@@ -3,16 +3,11 @@ set -euo pipefail
 
 # Prepare shot_1 ... shot_N by copying shot_1 as the template.
 # All user-editable parameters are collected here.
-DEFAULT_BASE_DIR="/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_after_filtering"
-DEFAULT_SOURCE_FIELD_BASE="/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/FBD_filtering"
-
+# Defaults are derived from this script's location; override with env vars.
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ -d "${SCRIPT_DIR}/shot_1" ]]; then
-    DEFAULT_BASE_DIR="${SCRIPT_DIR}"
-fi
-
-BASE_DIR="${BASE_DIR:-${DEFAULT_BASE_DIR}}"
-SOURCE_FIELD_BASE="${SOURCE_FIELD_BASE:-${DEFAULT_SOURCE_FIELD_BASE}}"
+BASE_DIR="${BASE_DIR:-${SCRIPT_DIR}}"
+# Where the FBD-filtered seed fields live (one shot_i per shot).
+SOURCE_FIELD_BASE="${SOURCE_FIELD_BASE:-$(cd "${BASE_DIR}/../FBD_filtering" 2>/dev/null && pwd || echo "${BASE_DIR}/../FBD_filtering")}"
 NSHOTS="${NSHOTS:-${N_SHOTS:-10}}"
 INPUT_NAME="${INPUT_NAME:-HH_10keV.in}"
 LATTICE_NAME="${LATTICE_NAME:-HH_10keV.lat}"
@@ -85,9 +80,7 @@ update_genesis_wrapper() {
     local wrapper="${shot_dir}/genesis.sh"
 
     if [[ -f "${wrapper}" ]]; then
-        if grep -qE "genesis4[[:space:]]+" "${wrapper}"; then
-            sed -i -E "s|(genesis4[[:space:]]+)[^[:space:]]+|\\1${INPUT_NAME}|" "${wrapper}"
-        fi
+        sed -i -E "s|^INPUT_FILE=.*|INPUT_FILE=\"\\${INPUT_FILE:-${INPUT_NAME}}\"|" "${wrapper}"
         chmod +x "${wrapper}" || true
     fi
 }

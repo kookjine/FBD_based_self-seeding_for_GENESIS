@@ -10,16 +10,16 @@ set -euo pipefail
 
 # ===================== User parameters =====================
 NSHOTS="${NSHOTS:-10}"
-ROOT_DIR="${ROOT_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/2nd_UND_section}"
+ROOT_DIR="${ROOT_DIR:-${PBS_O_WORKDIR:-$(pwd)}}"
 INPUT_FILE="${INPUT_FILE:-HH_10keV.in}"
 
-GENESIS_BIN="${GENESIS_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/genesis4}"
-MPIRUN_BIN="${MPIRUN_BIN:-/home4/pal/kmoon/anaconda3/envs/genesis4/bin/mpirun}"
+GENESIS_BIN="${GENESIS_BIN:-genesis4}"
+MPIRUN_BIN="${MPIRUN_BIN:-mpirun}"
 
-FIELD_BASE_DIR="${FIELD_BASE_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/pulse_propagation_after_filtering}"
+FIELD_BASE_DIR="${FIELD_BASE_DIR:-$(cd "${ROOT_DIR}/../pulse_propagation_after_filtering" 2>/dev/null && pwd || echo "${ROOT_DIR}/../pulse_propagation_after_filtering")}"
 FIELD_H5_NAME="${FIELD_H5_NAME:-HH_10keV.1.fld.h5}"
 
-BEAM_BASE_DIR="${BEAM_BASE_DIR:-/home4/pal/kmoon/GENESIS/ESS/ESS_191pC/head_horn/delay_0fs/1st_UND_section}"
+BEAM_BASE_DIR="${BEAM_BASE_DIR:-$(cd "${ROOT_DIR}/../1st_UND_section" 2>/dev/null && pwd || echo "${ROOT_DIR}/../1st_UND_section")}"
 BEAM_H5_NAME="${BEAM_H5_NAME:-HH_10keV.1561.par.h5}"
 # ===========================================================
 
@@ -40,13 +40,9 @@ if [[ ! -f "${PBS_NODEFILE:-}" ]]; then
     fail "PBS_NODEFILE is not available. Submit this script with qsub."
 fi
 
-if [[ -n "${PBS_O_WORKDIR:-}" && -d "${PBS_O_WORKDIR}/shot_1" ]]; then
-    ROOT_DIR="$PBS_O_WORKDIR"
-fi
-
 [[ -d "$ROOT_DIR" ]] || fail "ROOT_DIR does not exist: $ROOT_DIR"
-[[ -x "$GENESIS_BIN" ]] || fail "GENESIS_BIN is not executable: $GENESIS_BIN"
-[[ -x "$MPIRUN_BIN" ]] || fail "MPIRUN_BIN is not executable: $MPIRUN_BIN"
+command -v "$GENESIS_BIN" >/dev/null 2>&1 || fail "genesis4 not found: $GENESIS_BIN (set GENESIS_BIN)"
+command -v "$MPIRUN_BIN" >/dev/null 2>&1 || fail "mpirun not found: $MPIRUN_BIN (set MPIRUN_BIN)"
 
 NPROC=$(wc -l < "$PBS_NODEFILE")
 [[ "$NPROC" -gt 0 ]] || fail "NPROC calculated from PBS_NODEFILE is zero."
